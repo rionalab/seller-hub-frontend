@@ -1,122 +1,176 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { StockAttributes } from "./features/products/StockAttributes";
+import { useEffect, useState } from "react";
+import { Alert, Button, Card, Form, Input, Spin } from "antd";
+import Dashboard from "./features/dashboard/Dashboard";
+import StoreManagement from "./features/stores/StoreManagement";
+import InvitationAcceptance from "./features/stores/InvitationAcceptance";
+import ProductsPage from "./features/products/ProductsPage";
 
-function App() {
-  const [count, setCount] = useState(0)
+type User = { email: string; isSuperadmin: boolean };
+type Credentials = { email: string; password: string };
 
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
+export default function App() {
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [manage, setManage] = useState(location.pathname === "/stores");
+  const [products, setProducts] = useState(location.pathname === "/products");
+  const [inviteLogin, setInviteLogin] = useState(false);
+  const invitation = location.pathname === "/invitations";
+  const admin = location.pathname.startsWith("/admin");
+  useEffect(() => {
+    const expired = () => {
+      setUser(null);
+      setError("Sesi berakhir. Silakan masuk kembali.");
+    };
+    window.addEventListener("seller-session-expired", expired);
+    return () => window.removeEventListener("seller-session-expired", expired);
+  }, []);
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/me")
+      .then(async (response) => {
+        if (response.status === 401) return;
+        if (!response.ok) throw Error();
+        const result = await response.json();
+        if (active) setUser(result.data);
+      })
+      .catch(() => {
+        if (active) setError("Layanan login belum dapat dihubungi.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function submit(credentials?: Credentials) {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(
+        "/api/auth/" + (credentials ? "login" : "logout"),
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Seller-Request": "1",
+          },
+          body: credentials
+            ? JSON.stringify({ ...credentials, admin })
+            : undefined,
+        },
+      );
+      if (!response.ok) {
+        setError(
+          response.status === 401
+            ? "Email atau password tidak sesuai."
+            : response.status === 429
+              ? "Terlalu banyak percobaan. Coba lagi sebentar."
+              : "Permintaan gagal. Coba kembali.",
+        );
+        return;
+      }
+      const result = await response.json();
+      setUser(result.data);
+      if (credentials) setInviteLogin(false);
+    } catch {
+      setError("Layanan login belum dapat dihubungi.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (loading) return <Spin fullscreen />;
+  const acceptance = (
+    <InvitationAcceptance
+      email={user?.email}
+      onLogin={() => setInviteLogin(true)}
+      onAccepted={() => location.reload()}
+    />
+  );
+  if (invitation && !user && !inviteLogin) return acceptance;
+  if (user)
+    return (
+      <>
+        <header
+          style={{
+            display: "flex",
+            justifyContent: "flex-end",
+            alignItems: "center",
+            gap: 12,
+            padding: "6px 16px",
+          }}
         >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+          {error && <Alert type="error" message={error} />}
+          {user.email}
+          <Button loading={busy} onClick={() => submit()}>
+            Keluar
+          </Button>
+        </header>
+        {invitation ? (
+          acceptance
+        ) : user.isSuperadmin ? (
+          <StockAttributes />
+        ) : products ? (
+          <ProductsPage onBack={() => setProducts(false)} />
+        ) : manage ? (
+          <StoreManagement onBack={() => setManage(false)} />
+        ) : (
+          <Dashboard
+            onManageAccess={() => setManage(true)}
+            onProducts={() => setProducts(true)}
+          />
+        )}
+      </>
+    );
+  return (
+    <main
+      style={{
+        minHeight: "100dvh",
+        display: "grid",
+        placeItems: "center",
+        background: "#f7f8fa",
+        padding: 16,
+      }}
+    >
+      <Card style={{ width: "100%", maxWidth: 390 }}>
+        <small>Seller Hub</small>
+        <h1>Masuk {admin ? "Superadmin" : "Seller"}</h1>
+        {error && <Alert type="error" message={error} />}
+        <Form layout="vertical" onFinish={submit}>
+          <Form.Item
+            label="Email"
+            name="email"
+            rules={[
+              {
+                required: true,
+                type: "email",
+                message: "Masukkan email yang valid.",
+              },
+            ]}
+          >
+            <Input autoComplete="username" maxLength={254} />
+          </Form.Item>
+          <Form.Item
+            label="Password"
+            name="password"
+            rules={[{ required: true, message: "Masukkan password." }]}
+          >
+            <Input.Password autoComplete="current-password" maxLength={512} />
+          </Form.Item>
+          <Button block type="primary" htmlType="submit" loading={busy}>
+            Masuk
+          </Button>
+        </Form>
+        <p>
+          <a href={admin ? "/login" : "/admin/login"}>
+            Masuk sebagai {admin ? "Seller" : "Superadmin"}
+          </a>
+        </p>
+      </Card>
+    </main>
+  );
 }
-
-export default App
